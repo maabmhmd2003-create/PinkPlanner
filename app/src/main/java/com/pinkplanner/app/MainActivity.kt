@@ -1,29 +1,30 @@
 package com.pinkplanner.app
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.*
-import android.content.Context
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
 private val PinkBg = Color(0xFFFFF5F8)
-private val Pink = Color(0xFFF4B7CD)
 private val DeepPink = Color(0xFFD8759D)
 private val PalePink = Color(0xFFFFE4ED)
 private val Ink = Color(0xFF70485A)
@@ -46,8 +47,12 @@ fun PinkPlannerApp(context: Context) {
     var books by remember { mutableStateOf(loadBooks(prefs)) }
     var quranGoal by remember { mutableIntStateOf(prefs.getInt("qgoal", 5)) }
     var quranDone by remember { mutableIntStateOf(prefs.getInt("qdone", 0)) }
-    var water by remember { mutableIntStateOf(prefs.getInt("water", 0)) }
-    var habits by remember { mutableStateOf(listOf("الصلاة في وقتها", "قراءة وردي", "شرب الماء", "القراءة", "ترتيب الغرفة")) }
+    val water by remember { mutableIntStateOf(prefs.getInt("water", 0)) }
+    var habits by remember {
+        mutableStateOf(
+            listOf("الصلاة في وقتها", "قراءة وردي", "شرب الماء", "القراءة", "ترتيب الغرفة")
+        )
+    }
     var checked by remember { mutableStateOf(setOf<String>()) }
     var notes by remember { mutableStateOf(loadNotes(prefs)) }
 
@@ -85,10 +90,127 @@ fun PinkPlannerApp(context: Context) {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
                     "الرئيسية" -> HomeScreen(
-                        checked.size, habits.size, books.size, quranDone, quranGoal, water,
+                        done = checked.size,
+                        total = habits.size,
+                        bookCount = books.size,
+                        qDone = quranDone,
+                        qGoal = quranGoal,
+                        water = water,
                         onNavigate = { tab = it }
                     )
-                    Text("رسالة اليوم 💌", fontWeight = FontWeight.Bold, color = Ink)
+                    "مكتبتي" -> LibraryScreen(
+                        books = books,
+                        onAdd = { title, author, total ->
+                            books = books + Book(title, author, total, 0)
+                            saveBooks(prefs, books)
+                        },
+                        onProgress = { index, value ->
+                            books = books.toMutableList().also {
+                                it[index] = it[index].copy(read = value.coerceIn(0, it[index].total))
+                            }
+                            saveBooks(prefs, books)
+                        },
+                        onDelete = { index ->
+                            books = books.toMutableList().also { it.removeAt(index) }
+                            saveBooks(prefs, books)
+                        }
+                    )
+                    "وردي" -> QuranScreen(
+                        goal = quranGoal,
+                        done = quranDone,
+                        onGoal = { quranGoal = it; prefs.edit().putInt("qgoal", it).apply() },
+                        onDone = { quranDone = it; prefs.edit().putInt("qdone", it).apply() }
+                    )
+                    "عاداتي" -> HabitsScreen(
+                        habits = habits,
+                        checked = checked,
+                        onToggle = { item ->
+                            checked = if (item in checked) checked - item else checked + item
+                        },
+                        onAdd = { habits = habits + it }
+                    )
+                    else -> DiaryScreen(
+                        notes = notes,
+                        onAdd = { title, body ->
+                            notes = notes + Note(title, body)
+                            saveNotes(prefs, notes)
+                        },
+                        onDelete = { index ->
+                            notes = notes.toMutableList().also { it.removeAt(index) }
+                            saveNotes(prefs, notes)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Header(title: String, subtitle: String = "خطوات صغيرة، أيام جميلة ♡") {
+    Column(Modifier.fillMaxWidth().background(PinkBg).padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Text(title, fontSize = 25.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(subtitle, fontSize = 13.sp, color = DeepPink)
+    }
+}
+
+@Composable
+fun CuteCard(content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) { Column(Modifier.padding(16.dp), content = content) }
+}
+
+@Composable
+fun HomeScreen(
+    done: Int,
+    total: Int,
+    bookCount: Int,
+    qDone: Int,
+    qGoal: Int,
+    water: Int,
+    onNavigate: (String) -> Unit
+) {
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+        item {
+            Text("بلانري الوردي 🌷", fontSize = 14.sp, color = DeepPink, fontWeight = FontWeight.SemiBold)
+            Text("أهلاً بكِ يا جميلة!", fontSize = 27.sp, color = Ink, fontWeight = FontWeight.Bold)
+            Text("خلي يومك مليان إنجازات لطيفة.", color = Ink.copy(alpha = .7f))
+        }
+        item {
+            CuteCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("إنجازات اليوم", color = Ink, fontWeight = FontWeight.Bold)
+                    Text("${if (total == 0) 0 else done * 100 / total}%", color = DeepPink, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                LinearProgressIndicator(
+                    progress = { if (total == 0) 0f else done.toFloat() / total },
+                    modifier = Modifier.fillMaxWidth().height(9.dp),
+                    color = DeepPink,
+                    trackColor = PalePink
+                )
+                Text("$done من $total عادات مكتملة — فخورة بيكِ! 🐰", color = Ink.copy(alpha = .7f), fontSize = 12.sp)
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SummaryTile("📚", "كتبك", "$bookCount كتاب", Modifier.weight(1f)) { onNavigate("مكتبتي") }
+                SummaryTile("📖", "الورد القرآني", "$qDone / $qGoal صفحة", Modifier.weight(1f)) { onNavigate("وردي") }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SummaryTile("💧", "الماء", "$water أكواب", Modifier.weight(1f)) { onNavigate("عاداتي") }
+                SummaryTile("🌸", "العادات", "$done / $total", Modifier.weight(1f)) { onNavigate("عاداتي") }
+            }
+        }
+        item {
+            CuteCard {
+                Text("رسالة اليوم 💌", fontWeight = FontWeight.Bold, color = Ink)
                 Text("لا يلزم أن يكون يومك مثالياً؛ يكفي أنكِ تحاولين.", color = Ink.copy(alpha = .75f))
                 Text("♡", color = DeepPink, fontSize = 24.sp, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
             }
@@ -97,8 +219,11 @@ fun PinkPlannerApp(context: Context) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("مكتبتي", "وردي", "عاداتي", "يومياتي").forEach {
-                    AssistChip(onClick = { onNavigate(it) }, label = { Text(it) },
-                        colors = AssistChipDefaults.assistChipColors(containerColor = PalePink, labelColor = Ink))
+                    AssistChip(
+                        onClick = { onNavigate(it) },
+                        label = { Text(it) },
+                        colors = AssistChipDefaults.assistChipColors(containerColor = PalePink, labelColor = Ink)
+                    )
                 }
             }
         }
@@ -107,8 +232,11 @@ fun PinkPlannerApp(context: Context) {
 
 @Composable
 fun SummaryTile(emoji: String, title: String, value: String, modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier.clickable { onClick() }, shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = White)) {
+    Card(
+        modifier = modifier.clickable { onClick() },
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = White)
+    ) {
         Column(Modifier.padding(14.dp)) {
             Text(emoji, fontSize = 25.sp)
             Text(title, color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -118,13 +246,24 @@ fun SummaryTile(emoji: String, title: String, value: String, modifier: Modifier,
 }
 
 @Composable
-fun LibraryScreen(books: List<Book>, onAdd: (String, String, Int) -> Unit, onProgress: (Int, Int) -> Unit, onDelete: (Int) -> Unit) {
+fun LibraryScreen(
+    books: List<Book>,
+    onAdd: (String, String, Int) -> Unit,
+    onProgress: (Int, Int) -> Unit,
+    onDelete: (Int) -> Unit
+) {
     var show by remember { mutableStateOf(false) }
     Header("مكتبتي 📚", "كل صفحة تقرئينها تقربك من النهاية الجميلة")
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Button(onClick = { show = true }, modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = DeepPink), shape = RoundedCornerShape(16.dp)) {
-            Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("أضيفي كتاباً")
+        Button(
+            onClick = { show = true },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = DeepPink),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Icon(Icons.Default.Add, null)
+            Spacer(Modifier.width(6.dp))
+            Text("أضيفي كتاباً")
         }
         Spacer(Modifier.height(12.dp))
         if (books.isEmpty()) EmptyState("📚", "مكتبتك تنتظرك!", "أضيفي أول كتاب تبدئين رحلتك معه.")
@@ -140,9 +279,17 @@ fun LibraryScreen(books: List<Book>, onAdd: (String, String, Int) -> Unit, onPro
                         Text("🌷", fontSize = 24.sp)
                     }
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(progress = { if (b.total == 0) 0f else b.read.toFloat()/b.total },
-                        modifier = Modifier.fillMaxWidth().height(8.dp), color = DeepPink, trackColor = PalePink)
-                    Text("${b.read} من ${b.total} صفحة • ${if (b.total == 0) 0 else b.read*100/b.total}%", color = DeepPink, fontSize = 12.sp)
+                    LinearProgressIndicator(
+                        progress = { if (b.total == 0) 0f else b.read.toFloat() / b.total },
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        color = DeepPink,
+                        trackColor = PalePink
+                    )
+                    Text(
+                        "${b.read} من ${b.total} صفحة • ${if (b.total == 0) 0 else b.read * 100 / b.total}%",
+                        color = DeepPink,
+                        fontSize = 12.sp
+                    )
                     var page by remember(b.read) { mutableIntStateOf(b.read) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("وصلتِ لصفحة", color = Ink, fontSize = 12.sp)
@@ -155,10 +302,33 @@ fun LibraryScreen(books: List<Book>, onAdd: (String, String, Int) -> Unit, onPro
             }
         }
     }
-    if (show) A
-    confirmButton = { TextButton(onClick = { if (title.isNotBlank()) onSave(title, author, total.toIntOrNull() ?: 0) }) { Text("إضافة") } },
+    if (show) AddBookDialog(
+        onSave = { title, author, total -> onAdd(title, author, total); show = false },
+        onDismiss = { show = false }
+    )
+}
+
+@Composable
+fun AddBookDialog(onSave: (String, String, Int) -> Unit, onDismiss: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var author by remember { mutableStateOf("") }
+    var total by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("كتاب جديد 📖") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = it }, label = { Text("اسم الكتاب") }, singleLine = true)
+                OutlinedTextField(author, { author = it }, label = { Text("المؤلف") }, singleLine = true)
+                OutlinedTextField(total, { total = it }, label = { Text("عدد الصفحات") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (title.isNotBlank()) onSave(title, author, total.toIntOrNull() ?: 0) }) { Text("إضافة") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
-        containerColor = White)
+        containerColor = White
+    )
 }
 
 @Composable
@@ -171,9 +341,13 @@ fun QuranScreen(goal: Int, done: Int, onGoal: (Int) -> Unit, onDone: (Int) -> Un
             Text("اللهم اجعل القرآن ربيع قلوبنا 🤍", color = DeepPink)
             Spacer(Modifier.height(14.dp))
             Text("$done / $goal صفحة", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            LinearProgressIndicator(progress = { if (goal == 0) 0f else (done.toFloat()/goal).coerceIn(0f,1f) },
-                modifier = Modifier.fillMaxWidth().height(10.dp), color = DeepPink, trackColor = PalePink)
-            Text("${if (goal == 0) 0 else (done*100/goal).coerceAtMost(100)}% من وردك اليومي", color = DeepPink, fontSize = 12.sp)
+            LinearProgressIndicator(
+                progress = { if (goal == 0) 0f else (done.toFloat() / goal).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(10.dp),
+                color = DeepPink,
+                trackColor = PalePink
+            )
+            Text("${if (goal == 0) 0 else (done * 100 / goal).coerceAtMost(100)}% من وردك اليومي", color = DeepPink, fontSize = 12.sp)
         }
         CuteCard {
             Text("تحديث القراءة", color = Ink, fontWeight = FontWeight.Bold)
@@ -186,8 +360,10 @@ fun QuranScreen(goal: Int, done: Int, onGoal: (Int) -> Unit, onDone: (Int) -> Un
         CuteCard {
             Text("هدفي اليومي", color = Ink, fontWeight = FontWeight.Bold)
             OutlinedTextField(goalText, { goalText = it }, label = { Text("عدد الصفحات") }, singleLine = true)
-            Button(onClick = { onGoal((goalText.toIntOrNull() ?: goal).coerceAtLeast(1)) },
-                colors = ButtonDefaults.buttonColors(containerColor = DeepPink)) { Text("حفظ الهدف") }
+            Button(
+                onClick = { onGoal((goalText.toIntOrNull() ?: goal).coerceAtLeast(1)) },
+                colors = ButtonDefaults.buttonColors(containerColor = DeepPink)
+            ) { Text("حفظ الهدف") }
         }
         Text("تذكير لطيف: القليل الدائم خير من الكثير المنقطع 🌸", color = DeepPink)
     }
@@ -202,41 +378,60 @@ fun HabitsScreen(habits: List<String>, checked: Set<String>, onToggle: (String) 
             Text("إنجاز اليوم: ${checked.size} / ${habits.size}", color = Ink, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
             habits.forEach { habit ->
-                Row(Modifier.fillMaxWidth().clickable { onToggle(habit) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = habit in checked, onCheckedChange = { onToggle(habit) }, colors = CheckboxDefaults.colors(checkedColor = DeepPink))
+                Row(
+                    Modifier.fillMaxWidth().clickable { onToggle(habit) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = habit in checked,
+                        onCheckedChange = { onToggle(habit) },
+                        colors = CheckboxDefaults.colors(checkedColor = DeepPink)
+                    )
                     Text(habit, Modifier.weight(1f), color = Ink)
                     if (habit in checked) Text("✨", fontSize = 18.sp)
                 }
-                Divider(color = PalePink)
+                HorizontalDivider(color = PalePink)
             }
         }
         Spacer(Modifier.height(12.dp))
         CuteCard {
             Text("أضيفي عادة جديدة", color = Ink, fontWeight = FontWeight.Bold)
-            OutlinedTextField(newHabit, { newHabit = it }, Modifier.fillMaxWidth(), placeholder = { Text("مثلاً: 20 دقيقة قراءة") }, singleLine = true)
-            Button(onClick = { if (newHabit.isNotBlank()) { onAdd(newHabit.trim()); newHabit = "" } },
-                colors = ButtonDefaults.buttonColors(containerColor = DeepPink)) { Text("إضافة العادة") }
+            OutlinedTextField(
+                newHabit,
+                { newHabit = it },
+                Modifier.fillMaxWidth(),
+                placeholder = { Text("مثلاً: 20 دقيقة قراءة") },
+                singleLine = true
+            )
+            Button(
+                onClick = { if (newHabit.isNotBlank()) { onAdd(newHabit.trim()); newHabit = "" } },
+                colors = ButtonDefaults.buttonColors(containerColor = DeepPink)
+            ) { Text("إضافة العادة") }
         }
     }
 }
 
 @Composable
 fun DiaryScreen(notes: List<Note>, onAdd: (String, String) -> Unit, onDelete: (Int) -> Unit) {
-    var title by remember { mutableStateOf("") }; var body by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
     Header("يومياتي 💌", "مساحتك الصغيرة لكل ما بداخلك")
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CuteCard {
             Text("كيف كان يومك؟ 🌷", color = Ink, fontWeight = FontWeight.Bold)
             OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("عنوان اليوم") }, singleLine = true)
             OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth(), label = { Text("اكتبي ما تشعرين به...") }, minLines = 3)
-            Button(onClick = { if (body.isNotBlank()) { onAdd(title.ifBlank { "يوم جميل" }, body); title = ""; body = "" } },
-                colors = ButtonDefaults.buttonColors(containerColor = DeepPink), modifier = Modifier.fillMaxWidth()) { Text("احفظي يومياتك ♡") }
+            Button(
+                onClick = { if (body.isNotBlank()) { onAdd(title.ifBlank { "يوم جميل" }, body); title = ""; body = "" } },
+                colors = ButtonDefaults.buttonColors(containerColor = DeepPink),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("احفظي يومياتك ♡") }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(notes.size) { i ->
                 CuteCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                                                                        Text(notes[i].title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold)
+                        Text(notes[i].title, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold)
                         IconButton(onClick = { onDelete(i) }) { Icon(Icons.Default.DeleteOutline, null, tint = DeepPink) }
                     }
                     Text(notes[i].body, color = Ink.copy(alpha = .8f))
@@ -249,26 +444,39 @@ fun DiaryScreen(notes: List<Note>, onAdd: (String, String) -> Unit, onDelete: (I
 @Composable
 fun EmptyState(emoji: String, title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(emoji, fontSize = 42.sp); Text(title, color = Ink, fontWeight = FontWeight.Bold)
+        Text(emoji, fontSize = 42.sp)
+        Text(title, color = Ink, fontWeight = FontWeight.Bold)
         Text(subtitle, color = Ink.copy(alpha = .65f), textAlign = TextAlign.Center, fontSize = 12.sp)
     }
 }
 
-fun loadBooks(prefs: android.content.SharedPreferences): List<Book> = try {
+fun loadBooks(prefs: SharedPreferences): List<Book> = try {
     val a = JSONArray(prefs.getString("books", "[]"))
-    (0 until a.length()).map { val o = a.getJSONObject(it); Book(o.optString("t"), o.optString("a"), o.optInt("n"), o.optInt("r")) }
-} catch (_: Exception) { emptyList() }
+    (0 until a.length()).map {
+        val o = a.getJSONObject(it)
+        Book(o.optString("t"), o.optString("a"), o.optInt("n"), o.optInt("r"))
+    }
+} catch (_: Exception) {
+    emptyList()
+}
 
-fun saveBooks(prefs: android.content.SharedPreferences, books: List<Book>) {
+fun saveBooks(prefs: SharedPreferences, books: List<Book>) {
     val a = JSONArray()
     books.forEach { a.put(JSONObject().put("t", it.title).put("a", it.author).put("n", it.total).put("r", it.read)) }
     prefs.edit().putString("books", a.toString()).apply()
 }
-fun loadNotes(prefs: android.content.SharedPreferences): List<Note> = try {
+
+fun loadNotes(prefs: SharedPreferences): List<Note> = try {
     val a = JSONArray(prefs.getString("notes", "[]"))
-    (0 until a.length()).map { val o = a.getJSONObject(it); Note(o.optString("t"), o.optString("b")) }
-} catch (_: Exception) { emptyList() }
-fun saveNotes(prefs: android.content.SharedPreferences, notes: List<Note>) {
+    (0 until a.length()).map {
+        val o = a.getJSONObject(it)
+        Note(o.optString("t"), o.optString("b"))
+    }
+} catch (_: Exception) {
+    emptyList()
+}
+
+fun saveNotes(prefs: SharedPreferences, notes: List<Note>) {
     val a = JSONArray()
     notes.forEach { a.put(JSONObject().put("t", it.title).put("b", it.body)) }
     prefs.edit().putString("notes", a.toString()).apply()
